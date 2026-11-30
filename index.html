@@ -27,7 +27,7 @@
     <div id="out" class="empty">여기에 인식된 텍스트가 표시됩니다</div>
   </div>
   <div><button id="btn" disabled>● 말하기</button></div>
-  <div id="msg">모델 불러오는 중… (처음 한 번은 1분 정도 걸립니다)</div>
+  <div id="msg">모델 불러오는 중… (처음 한 번은 몇 분 걸릴 수 있습니다)</div>
 
 <script type="module">
 import { pipeline } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js";
@@ -36,19 +36,31 @@ const btn = document.getElementById("btn"), out = document.getElementById("out")
 const READY = "버튼을 누르고 말한 뒤, 다시 누르세요";
 const show = (text, cls = "") => { out.className = cls; out.textContent = text; };
 
-// [표 1, 3.1절] 공개된 Small 모델을 학습 없이 그대로 사용 (zero-shot)
-// 그래픽카드 가속(WebGPU)으로 먼저 시도하고, 안 되면 CPU로 실행
-const MODEL = "onnx-community/whisper-small";
-let asr;
+// [표 1, 3.1절] 공개 모델을 학습 없이 그대로 사용 (zero-shot)
+// 그래픽카드 가속(WebGPU)이 되면 큰 모델(large-v3-turbo, 더 정확), 안 되면 CPU로 small 모델
+const GPU = { model: "onnx-community/whisper-large-v3-turbo", name: "large-v3-turbo (GPU)",
+              opts: { device: "webgpu", dtype: { encoder_model: "fp16", decoder_model_merged: "q4" } } };
+const CPU = { model: "onnx-community/whisper-small", name: "small (CPU)",
+              opts: { dtype: { encoder_model: "q8", decoder_model_merged: "q8" } } };
+
+const loaded = {};
+const progress = (p) => {                       // 처음 한 번 내려받는 진행률 표시 (이후엔 브라우저에 저장됨)
+  if (p.status !== "progress" || !p.total) return;
+  loaded[p.file] = [p.loaded, p.total];
+  const [a, b] = Object.values(loaded).reduce(([x, y], [l, t]) => [x + l, y + t], [0, 0]);
+  msg.textContent = `모델 내려받는 중… ${(a / 1e6).toFixed(0)} / ${(b / 1e6).toFixed(0)} MB`;
+};
+
+let asr, used;
 try {
-  try {
-    asr = await pipeline("automatic-speech-recognition", MODEL,
-      { device: "webgpu", dtype: { encoder_model: "fp32", decoder_model_merged: "q4" } });
-  } catch {
-    asr = await pipeline("automatic-speech-recognition", MODEL,
-      { dtype: { encoder_model: "q8", decoder_model_merged: "q8" } });
+  const hasGPU = !!(navigator.gpu && await navigator.gpu.requestAdapter());
+  for (const c of hasGPU ? [GPU, CPU] : [CPU]) {
+    try {
+      asr = await pipeline("automatic-speech-recognition", c.model, { ...c.opts, progress_callback: progress });
+      used = c; break;
+    } catch (e) { if (c === CPU) throw e; }
   }
-  btn.disabled = false; msg.textContent = READY;
+  btn.disabled = false; msg.textContent = `${READY}  · 모델: ${used.name}`;
 } catch (e) {
   show("모델을 불러오지 못했습니다: " + e.message, "err"); msg.textContent = "인터넷 연결을 확인하고 새로고침해 주세요";
 }
@@ -77,7 +89,7 @@ btn.onclick = async () => {
     } catch (e) {
       show("인식 중 오류: " + e.message, "err");
     }
-    btn.disabled = false; msg.textContent = READY;
+    btn.disabled = false; msg.textContent = `${READY}  · 모델: ${used.name}`;
   };
   rec.start(); btn.classList.add("rec"); btn.textContent = "■ 멈추기";
   show("듣는 중… 말을 마치면 ‘멈추기’를 누르세요", "empty"); msg.textContent = "듣는 중…";
