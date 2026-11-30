@@ -38,9 +38,9 @@ const show = (text, cls = "") => { out.className = cls; out.textContent = text; 
 
 // [표 1, 3.1절] 공개 모델을 학습 없이 그대로 사용 (zero-shot)
 // 그래픽카드 가속(WebGPU)이 되면 큰 모델(large-v3-turbo, 더 정확), 안 되면 CPU로 small 모델
-const GPU = { model: "onnx-community/whisper-large-v3-turbo", name: "large-v3-turbo (GPU)",
+const GPU = { model: "onnx-community/whisper-large-v3-turbo",
               opts: { device: "webgpu", dtype: { encoder_model: "fp16", decoder_model_merged: "q4" } } };
-const CPU = { model: "onnx-community/whisper-small", name: "small (CPU)",
+const CPU = { model: "onnx-community/whisper-small",
               opts: { dtype: { encoder_model: "q8", decoder_model_merged: "q8" } } };
 
 const loaded = {};
@@ -60,7 +60,7 @@ try {
       used = c; break;
     } catch (e) { if (c === CPU) throw e; }
   }
-  btn.disabled = false; msg.textContent = `${READY}  · 모델: ${used.name}`;
+  btn.disabled = false; msg.textContent = READY;
 } catch (e) {
   show("모델을 불러오지 못했습니다: " + e.message, "err"); msg.textContent = "인터넷 연결을 확인하고 새로고침해 주세요";
 }
@@ -89,7 +89,7 @@ btn.onclick = async () => {
     } catch (e) {
       show("인식 중 오류: " + e.message, "err");
     }
-    btn.disabled = false; msg.textContent = `${READY}  · 모델: ${used.name}`;
+    btn.disabled = false; msg.textContent = READY;
   };
   rec.start(); btn.classList.add("rec"); btn.textContent = "■ 멈추기";
   show("듣는 중… 말을 마치면 ‘멈추기’를 누르세요", "empty"); msg.textContent = "듣는 중…";
